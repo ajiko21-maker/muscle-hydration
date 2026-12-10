@@ -62,6 +62,15 @@ function updateDisplay() {
   drinkCountEl.textContent = drinkCount;
 }
 
+// サイクル秒数に応じた稼働中メッセージを返す
+function getRunningMessage(seconds) {
+  if (seconds === 5) {
+    return '5秒テスト稼働中…';
+  }
+  const mins = Math.max(1, Math.round(seconds / 60));
+  return `${mins}分タイマー稼働中（止めるまで繰り返します）。`;
+}
+
 // ボタンの有効／無効状態を現在の稼働状態に合わせる
 function syncButtonStates() {
   startBtn.disabled = isRunning;
@@ -179,8 +188,11 @@ function startCycleInterval() {
   }, 500);
 }
 
-// 猶予カウントダウンインターバルを開始
-function startDelayCountdownInterval() {
+// 猶予カウントダウンインターバルを開始（すでに動いていれば重複作成しない）
+function startDelayCountdownInterval(forceRestart = false) {
+  if (delayCountdownId !== null && !forceRestart) {
+    return;
+  }
   if (delayCountdownId !== null) {
     clearInterval(delayCountdownId);
     delayCountdownId = null;
@@ -268,7 +280,7 @@ function triggerTimerFinished() {
     activeNotification = n;
   }
 
-  startDelayCountdownInterval();
+  startDelayCountdownInterval(true);
 }
 
 // 1サイクルのカウントダウン開始（endTime基準）
@@ -280,6 +292,7 @@ function startCycle(seconds) {
   cycleEndTime = Date.now() + seconds * 1000;
   hasNotifiedInCycle = false;
   remainingSeconds = getRemainingSeconds(cycleEndTime);
+  messageEl.textContent = getRunningMessage(currentCycleSeconds);
   updateDisplay();
   saveTimerState();
   startCycleInterval();
@@ -297,7 +310,7 @@ function syncTimerWithClock() {
       startCycle(currentCycleSeconds);
     } else {
       updateDelayMessage();
-      startDelayCountdownInterval();
+      startDelayCountdownInterval(false);
     }
     return;
   }
@@ -340,7 +353,7 @@ function restoreTimerState() {
     }
 
     setMuscleSwaying(true);
-    messageEl.textContent = 'タイマー状態を復元しました。';
+    messageEl.textContent = getRunningMessage(currentCycleSeconds);
     syncTimerWithClock();
     return true;
   } catch (err) {
@@ -365,7 +378,6 @@ startBtn.addEventListener('click', async () => {
   setMuscleSwaying(true); // 稼働中なのでゆらゆら開始
 
   const seconds = getSelectedMinutes() * 60;
-  messageEl.textContent = `${getSelectedMinutes()}分タイマー稼働中（止めるまで繰り返します）。`;
   startCycle(seconds);
 });
 
@@ -378,7 +390,6 @@ test5sBtn.addEventListener('click', async () => {
   resetMuscleToNormal();
   setMuscleSwaying(true);
 
-  messageEl.textContent = '5秒テスト稼働中…';
   startCycle(5);
 });
 

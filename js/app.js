@@ -28,7 +28,7 @@ const messageEl = document.getElementById('message');
 const startBtn = document.getElementById('startBtn');
 const stopBtn = document.getElementById('stopBtn');
 const ackBtn = document.getElementById('ackBtn');
-// const test5sBtn = document.getElementById('test5sBtn');
+const test5sBt = document.getElementById('test5sBtn');
 
 // 選択中の分数を取得（10 または 15）
 function getSelectedMinutes() {
@@ -225,7 +225,7 @@ startBtn.addEventListener('click', async () => {
   ackBtn.disabled = false;
   resetMuscleToNormal();
 setMuscleSwaying(true); // 稼働中なのでゆらゆら開始
-  // test5sBtn.disabled = true;
+  test5sBtn.disabled = true;
 
   const seconds = getSelectedMinutes() * 60;
   messageEl.textContent = `${getSelectedMinutes()}分タイマー稼働中（止めるまで繰り返します）。`;
@@ -233,18 +233,18 @@ setMuscleSwaying(true); // 稼働中なのでゆらゆら開始
 });
 
 // 5秒テスト開始ボタン（動作確認用）
-// test5sBtn.addEventListener('click', async () => {
-//   await ensureNotificationPermission();
+test5sBtn.addEventListener('click', async () => {
+  await ensureNotificationPermission();
 
-//   isRunning = true;
-//   startBtn.disabled = true;
-//   stopBtn.disabled = false;
-//   ackBtn.disabled = false;
-//   test5sBtn.disabled = true;
+  isRunning = true;
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  ackBtn.disabled = false;
+  test5sBtn.disabled = true;
 
-//   messageEl.textContent = '5秒テスト稼働中…';
-//   startCycle(5);
-// });
+  messageEl.textContent = '5秒テスト稼働中…';
+  startCycle(5);
+});
 
 // 止めるボタン
 stopBtn.addEventListener('click', () => {
@@ -258,7 +258,7 @@ resetMuscleToNormal();
   startBtn.disabled = false;
   stopBtn.disabled = true;
   ackBtn.disabled = true;
-  // test5sBtn.disabled = false;
+  test5sBtn.disabled = false;
 
   resetMuscleToNormal();
   currentCycleSeconds = getSelectedMinutes() * 60;

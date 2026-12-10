@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ちょこちょこ水分タイマー</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="app">
+    <h1>ちょこちょこ水分タイマー</h1>
+
+    <!-- タイマー時間選択 -->
+    <div class="interval-select">
+      <label>
+        <input type="radio" name="interval" value="10" checked />
+        10分
+      </label>
+      <label>
+        <input type="radio" name="interval" value="15" />
+        15分
+      </label>
+    </div>
+
+    <!-- タイマー（大きくセンター）＆ 開始・止めるボタン -->
+    <section class="timer-block" aria-label="タイマー操作">
+      <div class="countdown-box">
+        <span class="countdown-label">残り時間</span>
+        <div id="countdownText" class="countdown-text">10:00</div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" type="button">タイマー開始</button>
+        <button id="stopBtn" type="button" disabled>止める</button>
+      </div>
+    </section>
+
+    <!-- 飲んだ回数（下に独立表示） -->
+    <section class="count-block" aria-label="飲んだ回数">
+      <span class="count-label">飲んだ回数</span>
+      <div class="count-value"><span id="drinkCount">0</span> <span class="count-unit">回</span></div>
+    </section>
+
+    <!-- 筋肉くん表示エリア（肌色ステージ） -->
+    <div class="stage">
+      <img id="muscleImg" src="images/muscle_normal.png" alt="筋肉くん" />
+    </div>
+
+    <p id="message" class="message">開始ボタンを押すとタイマーが動き出します。</p>
+
+    <!-- 「お水飲んだ！」専用センターボタン -->
+    <div class="ack-area">
+      <button id="ackBtn" type="button" disabled>お水飲んだ！</button>
+    </div>
+
+    <!-- テスト用ボタンは控えめに下部へ -->
+    <!-- <div class="sub-controls">
+      <button id="test5sBtn" type="button">5秒テスト開始</button>
+    </div> -->
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

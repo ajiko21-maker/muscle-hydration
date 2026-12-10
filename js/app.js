@@ -9,6 +9,9 @@ const IMG_SUPER_HAPPY = 'images/muscle_super_happy.png';
 // テスト時は 5 や 3 などにするとすぐ確認できます
 const DELAY_SECONDS = 30;
 
+// localStorage 保存キー
+const STORAGE_KEY = 'muscleHydrationTimerState_v1';
+
 // 状態管理
 let drinkCount = 0;                // 飲んだ回数
 let currentCycleSeconds = 10 * 60; // 現在の1サイクル秒数（10分・15分・5秒テスト）
@@ -17,7 +20,7 @@ let cycleEndTime = null;           // 現在の1サイクル終了予定時刻�
 let delayEndTime = null;           // 猶予時間終了予定時刻（ミリ秒）
 let hasNotifiedInCycle = false;    // 現在のサイクルで通知済みか
 let timerId = null;                // カウントダウン用 setInterval のID
-let delayCountdownId = null;       // 猶予中の残り秒数を1秒ごとに更新するID
+let delayCountdownId = null;       // 猶予中の残り秒数を更新する setInterval のID
 let remainingDelaySeconds = 0;     // 猶予時間の残り秒数
 let resetTimerId = null;           // 画像を通常へ戻す setTimeout のID
 let isRunning = false;             // タイマー稼働中か
@@ -57,6 +60,32 @@ function formatTime(sec) {
 function updateDisplay() {
   countdownTextEl.textContent = formatTime(remainingSeconds);
   drinkCountEl.textContent = drinkCount;
+}
+
+// ボタンの有効／無効状態を現在の稼働状態に合わせる
+function syncButtonStates() {
+  startBtn.disabled = isRunning;
+  stopBtn.disabled = !isRunning;
+  ackBtn.disabled = !isRunning;
+  test5sBtn.disabled = isRunning;
+}
+
+// 現在の状態を localStorage に保存
+function saveTimerState() {
+  try {
+    const state = {
+      drinkCount,
+      currentCycleSeconds,
+      cycleEndTime,
+      delayEndTime,
+      hasNotifiedInCycle,
+      isRunning,
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    // 保存できない環境でもタイマー動作は継続
+  }
 }
 
 // 筋肉くんを通常状態に戻す
@@ -129,6 +158,52 @@ function setMuscleSwaying(shouldSway) {
   }
 }
 
+// サイクル監視インターバルを開始
+function startCycleInterval() {
+  if (timerId !== null) {
+    clearInterval(timerId);
+    timerId = null;
+  }
+
+  timerId = setInterval(() => {
+    if (!isRunning || cycleEndTime === null) return;
+
+    remainingSeconds = getRemainingSeconds(cycleEndTime);
+    updateDisplay();
+
+    if (Date.now() >= cycleEndTime && !hasNotifiedInCycle) {
+      hasNotifiedInCycle = true;
+      saveTimerState();
+      triggerTimerFinished();
+    }
+  }, 500);
+}
+
+// 猶予カウントダウンインターバルを開始
+function startDelayCountdownInterval() {
+  if (delayCountdownId !== null) {
+    clearInterval(delayCountdownId);
+    delayCountdownId = null;
+  }
+
+  delayCountdownId = setInterval(() => {
+    if (!isRunning || delayEndTime === null) {
+      clearDelayTimer();
+      return;
+    }
+
+    remainingDelaySeconds = getRemainingSeconds(delayEndTime);
+
+    if (Date.now() >= delayEndTime) {
+      clearDelayTimer();
+      startCycle(currentCycleSeconds);
+      return;
+    }
+
+    updateDelayMessage();
+  }, 500);
+}
+
 // 通知クリック、または画面の「お水飲んだ！」ボタンを押したときの処理
 function handleDrinkConfirmed() {
   if (!isRunning) return;
@@ -138,6 +213,7 @@ function handleDrinkConfirmed() {
 
   drinkCount += 1;
   updateDisplay();
+  saveTimerState();
 
   const isMilestone = drinkCount % 10 === 0;
   resetMuscleToNormal();
@@ -175,6 +251,7 @@ function triggerTimerFinished() {
   delayEndTime = Date.now() + DELAY_SECONDS * 1000;
   remainingDelaySeconds = getRemainingSeconds(delayEndTime);
   updateDelayMessage();
+  saveTimerState();
 
   if ('Notification' in window && Notification.permission === 'granted') {
     closeActiveNotification();
@@ -191,22 +268,7 @@ function triggerTimerFinished() {
     activeNotification = n;
   }
 
-  delayCountdownId = setInterval(() => {
-    if (!isRunning) {
-      clearDelayTimer();
-      return;
-    }
-
-    remainingDelaySeconds = getRemainingSeconds(delayEndTime);
-
-    if (Date.now() >= delayEndTime) {
-      clearDelayTimer();
-      startCycle(currentCycleSeconds);
-      return;
-    }
-
-    updateDelayMessage();
-  }, 500);
+  startDelayCountdownInterval();
 }
 
 // 1サイクルのカウントダウン開始（endTime基準）
@@ -219,31 +281,88 @@ function startCycle(seconds) {
   hasNotifiedInCycle = false;
   remainingSeconds = getRemainingSeconds(cycleEndTime);
   updateDisplay();
+  saveTimerState();
+  startCycleInterval();
+}
 
-  timerId = setInterval(() => {
-    if (!isRunning) return;
+// 画面復帰時に現在時刻（Date.now()）と終了時刻を同期
+function syncTimerWithClock() {
+  if (!isRunning) return;
 
+  if (delayEndTime !== null) {
+    remainingDelaySeconds = getRemainingSeconds(delayEndTime);
+    if (Date.now() >= delayEndTime) {
+      clearDelayTimer();
+      saveTimerState();
+      startCycle(currentCycleSeconds);
+    } else {
+      updateDelayMessage();
+      startDelayCountdownInterval();
+    }
+    return;
+  }
+
+  if (cycleEndTime !== null) {
     remainingSeconds = getRemainingSeconds(cycleEndTime);
     updateDisplay();
 
     if (Date.now() >= cycleEndTime && !hasNotifiedInCycle) {
       hasNotifiedInCycle = true;
+      saveTimerState();
       triggerTimerFinished();
+    } else {
+      startCycleInterval();
     }
-  }, 500);
+  }
 }
+
+// 保存された状態を読み込んで復元
+function restoreTimerState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+
+    const state = JSON.parse(raw);
+    drinkCount = Number(state.drinkCount) || 0;
+    currentCycleSeconds = Number(state.currentCycleSeconds) || getSelectedMinutes() * 60;
+    isRunning = Boolean(state.isRunning);
+    hasNotifiedInCycle = Boolean(state.hasNotifiedInCycle);
+    cycleEndTime = typeof state.cycleEndTime === 'number' ? state.cycleEndTime : null;
+    delayEndTime = typeof state.delayEndTime === 'number' ? state.delayEndTime : null;
+
+    syncButtonStates();
+
+    if (!isRunning) {
+      remainingSeconds = currentCycleSeconds;
+      setMuscleSwaying(false);
+      updateDisplay();
+      return true;
+    }
+
+    setMuscleSwaying(true);
+    messageEl.textContent = 'タイマー状態を復元しました。';
+    syncTimerWithClock();
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+// 別タブや別アプリから画面へ戻ったときに再同期
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    syncTimerWithClock();
+  }
+});
 
 // 開始ボタン
 startBtn.addEventListener('click', async () => {
   await ensureNotificationPermission();
 
   isRunning = true;
-  startBtn.disabled = true;
-  stopBtn.disabled = false;
-  ackBtn.disabled = false;
+  syncButtonStates();
   resetMuscleToNormal();
   setMuscleSwaying(true); // 稼働中なのでゆらゆら開始
-  test5sBtn.disabled = true;
 
   const seconds = getSelectedMinutes() * 60;
   messageEl.textContent = `${getSelectedMinutes()}分タイマー稼働中（止めるまで繰り返します）。`;
@@ -255,10 +374,9 @@ test5sBtn.addEventListener('click', async () => {
   await ensureNotificationPermission();
 
   isRunning = true;
-  startBtn.disabled = true;
-  stopBtn.disabled = false;
-  ackBtn.disabled = false;
-  test5sBtn.disabled = true;
+  syncButtonStates();
+  resetMuscleToNormal();
+  setMuscleSwaying(true);
 
   messageEl.textContent = '5秒テスト稼働中…';
   startCycle(5);
@@ -272,15 +390,12 @@ stopBtn.addEventListener('click', () => {
   closeActiveNotification();
   setMuscleSwaying(false); // 止めたのでゆらゆら停止
   resetMuscleToNormal();
-
-  startBtn.disabled = false;
-  stopBtn.disabled = true;
-  ackBtn.disabled = true;
-  test5sBtn.disabled = false;
+  syncButtonStates();
 
   currentCycleSeconds = getSelectedMinutes() * 60;
   remainingSeconds = currentCycleSeconds;
   updateDisplay();
+  saveTimerState();
   messageEl.textContent = 'タイマーを止めました。';
 });
 
@@ -296,9 +411,12 @@ document.querySelectorAll('input[name="interval"]').forEach((radio) => {
       currentCycleSeconds = getSelectedMinutes() * 60;
       remainingSeconds = currentCycleSeconds;
       updateDisplay();
+      saveTimerState();
     }
   });
 });
 
-// 初期表示
+// 初期表示と保存状態の復元
 updateDisplay();
+syncButtonStates();
+restoreTimerState();

@@ -13,6 +13,9 @@ const DELAY_SECONDS = 30;
 let drinkCount = 0;                // 飲んだ回数
 let currentCycleSeconds = 10 * 60; // 現在の1サイクル秒数（10分・15分・5秒テスト）
 let remainingSeconds = 10 * 60;    // 残り秒数
+let cycleEndTime = null;           // 現在の1サイクル終了予定時刻（ミリ秒）
+let delayEndTime = null;           // 猶予時間終了予定時刻（ミリ秒）
+let hasNotifiedInCycle = false;    // 現在のサイクルで通知済みか
 let timerId = null;                // カウントダウン用 setInterval のID
 let delayCountdownId = null;       // 猶予中の残り秒数を1秒ごとに更新するID
 let remainingDelaySeconds = 0;     // 猶予時間の残り秒数
@@ -28,12 +31,18 @@ const messageEl = document.getElementById('message');
 const startBtn = document.getElementById('startBtn');
 const stopBtn = document.getElementById('stopBtn');
 const ackBtn = document.getElementById('ackBtn');
-const test5sBt = document.getElementById('test5sBtn');
+const test5sBtn = document.getElementById('test5sBtn');
 
 // 選択中の分数を取得（10 または 15）
 function getSelectedMinutes() {
   const checked = document.querySelector('input[name="interval"]:checked');
   return checked ? Number(checked.value) : 10;
+}
+
+// 終了予定時刻から残り秒数を計算
+function getRemainingSeconds(targetTime) {
+  if (!targetTime) return 0;
+  return Math.max(0, Math.ceil((targetTime - Date.now()) / 1000));
 }
 
 // 秒数を MM:SS 形式に変換
@@ -78,6 +87,7 @@ function stopIntervalOnly() {
     clearInterval(timerId);
     timerId = null;
   }
+  cycleEndTime = null;
 }
 
 // 猶予カウントダウンタイマーを解除
@@ -86,6 +96,7 @@ function clearDelayTimer() {
     clearInterval(delayCountdownId);
     delayCountdownId = null;
   }
+  delayEndTime = null;
   remainingDelaySeconds = 0;
 }
 
@@ -145,7 +156,7 @@ function handleDrinkConfirmed() {
   // 10回目（isMilestone）なら 3.5秒（3500ミリ秒）、それ以外は 1.8秒（1800ミリ秒）
   const displayDuration = isMilestone ? 3500 : 1800;
 
-resetTimerId = setTimeout(() => {
+  resetTimerId = setTimeout(() => {
     resetTimerId = null;
     if (!isRunning) return;
     resetMuscleToNormal();
@@ -161,7 +172,8 @@ function triggerTimerFinished() {
   stopIntervalOnly();
   clearDelayTimer();
 
-  remainingDelaySeconds = DELAY_SECONDS;
+  delayEndTime = Date.now() + DELAY_SECONDS * 1000;
+  remainingDelaySeconds = getRemainingSeconds(delayEndTime);
   updateDelayMessage();
 
   if ('Notification' in window && Notification.permission === 'granted') {
@@ -185,34 +197,40 @@ function triggerTimerFinished() {
       return;
     }
 
-    remainingDelaySeconds -= 1;
+    remainingDelaySeconds = getRemainingSeconds(delayEndTime);
 
-    if (remainingDelaySeconds <= 0) {
+    if (Date.now() >= delayEndTime) {
       clearDelayTimer();
       startCycle(currentCycleSeconds);
       return;
     }
 
     updateDelayMessage();
-  }, 1000);
+  }, 500);
 }
 
-// 1サイクルのカウントダウン開始
+// 1サイクルのカウントダウン開始（endTime基準）
 function startCycle(seconds) {
   stopIntervalOnly();
   clearDelayTimer();
+
   currentCycleSeconds = seconds;
-  remainingSeconds = seconds;
+  cycleEndTime = Date.now() + seconds * 1000;
+  hasNotifiedInCycle = false;
+  remainingSeconds = getRemainingSeconds(cycleEndTime);
   updateDisplay();
 
   timerId = setInterval(() => {
-    remainingSeconds -= 1;
+    if (!isRunning) return;
+
+    remainingSeconds = getRemainingSeconds(cycleEndTime);
     updateDisplay();
 
-    if (remainingSeconds <= 0) {
+    if (Date.now() >= cycleEndTime && !hasNotifiedInCycle) {
+      hasNotifiedInCycle = true;
       triggerTimerFinished();
     }
-  }, 1000);
+  }, 500);
 }
 
 // 開始ボタン
@@ -224,7 +242,7 @@ startBtn.addEventListener('click', async () => {
   stopBtn.disabled = false;
   ackBtn.disabled = false;
   resetMuscleToNormal();
-setMuscleSwaying(true); // 稼働中なのでゆらゆら開始
+  setMuscleSwaying(true); // 稼働中なのでゆらゆら開始
   test5sBtn.disabled = true;
 
   const seconds = getSelectedMinutes() * 60;
@@ -253,14 +271,13 @@ stopBtn.addEventListener('click', () => {
   clearDelayTimer();
   closeActiveNotification();
   setMuscleSwaying(false); // 止めたのでゆらゆら停止
-resetMuscleToNormal();
+  resetMuscleToNormal();
 
   startBtn.disabled = false;
   stopBtn.disabled = true;
   ackBtn.disabled = true;
   test5sBtn.disabled = false;
 
-  resetMuscleToNormal();
   currentCycleSeconds = getSelectedMinutes() * 60;
   remainingSeconds = currentCycleSeconds;
   updateDisplay();

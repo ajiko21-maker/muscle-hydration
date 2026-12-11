@@ -35,7 +35,6 @@ const messageEl = document.getElementById('message');
 const startBtn = document.getElementById('startBtn');
 const stopBtn = document.getElementById('stopBtn');
 const ackBtn = document.getElementById('ackBtn');
-const test5sBtn = document.getElementById('test5sBtn');
 const resetCountBtn = document.getElementById('resetCountBtn');
 
 // 選択中の分数を取得（10 または 15）
@@ -78,7 +77,6 @@ function syncButtonStates() {
   if (startBtn) startBtn.disabled = isRunning;
   if (stopBtn) stopBtn.disabled = !isRunning;
   if (ackBtn) ackBtn.disabled = !isRunning;
-  if (test5sBtn) test5sBtn.disabled = isRunning;
 }
 
 // 飲んだ回数を専用キーへ保存
@@ -419,20 +417,6 @@ startBtn.addEventListener('click', async () => {
   const seconds = getSelectedMinutes() * 60;
   startCycle(seconds);
 });
-
-// 5秒テスト開始ボタン（動作確認用・HTMLから削除してもエラーにならないようガード付き）
-if (test5sBtn) {
-  test5sBtn.addEventListener('click', async () => {
-    await ensureNotificationPermission();
-
-    isRunning = true;
-    syncButtonStates();
-    resetMuscleToNormal();
-    setMuscleSwaying(true);
-
-    startCycle(5);
-  });
-}
 
 // 止めるボタン
 stopBtn.addEventListener('click', () => {

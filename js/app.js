@@ -11,6 +11,7 @@ const DELAY_SECONDS = 30;
 
 // localStorage 保存キー
 const STORAGE_KEY = 'muscleHydrationTimerState_v1';
+const DRINK_COUNT_STORAGE_KEY = 'muscleHydrationDrinkCount_v1';
 
 // 状態管理
 let drinkCount = 0;                // 飲んだ回数
@@ -35,6 +36,7 @@ const startBtn = document.getElementById('startBtn');
 const stopBtn = document.getElementById('stopBtn');
 const ackBtn = document.getElementById('ackBtn');
 const test5sBtn = document.getElementById('test5sBtn');
+const resetCountBtn = document.getElementById('resetCountBtn');
 
 // 選択中の分数を取得（10 または 15）
 function getSelectedMinutes() {
@@ -73,14 +75,36 @@ function getRunningMessage(seconds) {
 
 // ボタンの有効／無効状態を現在の稼働状態に合わせる
 function syncButtonStates() {
-  startBtn.disabled = isRunning;
-  stopBtn.disabled = !isRunning;
-  ackBtn.disabled = !isRunning;
-  test5sBtn.disabled = isRunning;
+  if (startBtn) startBtn.disabled = isRunning;
+  if (stopBtn) stopBtn.disabled = !isRunning;
+  if (ackBtn) ackBtn.disabled = !isRunning;
+  if (test5sBtn) test5sBtn.disabled = isRunning;
+}
+
+// 飲んだ回数を専用キーへ保存
+function saveDrinkCount() {
+  try {
+    localStorage.setItem(DRINK_COUNT_STORAGE_KEY, String(Math.max(0, drinkCount)));
+  } catch (err) {
+    // 保存できない環境でも動作は継続
+  }
+}
+
+// 飲んだ回数を専用キーから読み込み（数値として妥当なときのみ返す）
+function loadSavedDrinkCount() {
+  try {
+    const raw = localStorage.getItem(DRINK_COUNT_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
+  } catch (err) {
+    return null;
+  }
 }
 
 // 現在の状態を localStorage に保存
 function saveTimerState() {
+  saveDrinkCount();
   try {
     const state = {
       drinkCount,
@@ -331,12 +355,23 @@ function syncTimerWithClock() {
 
 // 保存された状態を読み込んで復元
 function restoreTimerState() {
+  const savedCount = loadSavedDrinkCount();
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
+    if (!raw) {
+      if (savedCount !== null) {
+        drinkCount = savedCount;
+        updateDisplay();
+      }
+      return false;
+    }
 
     const state = JSON.parse(raw);
-    drinkCount = Number(state.drinkCount) || 0;
+    const stateCount = Number.isFinite(Number(state.drinkCount)) ? Math.max(0, Math.floor(Number(state.drinkCount))) : 0;
+    drinkCount = savedCount !== null ? Math.max(savedCount, stateCount) : stateCount;
+    saveDrinkCount();
+
     currentCycleSeconds = Number(state.currentCycleSeconds) || getSelectedMinutes() * 60;
     isRunning = Boolean(state.isRunning);
     hasNotifiedInCycle = Boolean(state.hasNotifiedInCycle);
@@ -357,6 +392,10 @@ function restoreTimerState() {
     syncTimerWithClock();
     return true;
   } catch (err) {
+    if (savedCount !== null) {
+      drinkCount = savedCount;
+      updateDisplay();
+    }
     return false;
   }
 }
@@ -381,17 +420,19 @@ startBtn.addEventListener('click', async () => {
   startCycle(seconds);
 });
 
-// 5秒テスト開始ボタン（動作確認用）
-test5sBtn.addEventListener('click', async () => {
-  await ensureNotificationPermission();
+// 5秒テスト開始ボタン（動作確認用・HTMLから削除してもエラーにならないようガード付き）
+if (test5sBtn) {
+  test5sBtn.addEventListener('click', async () => {
+    await ensureNotificationPermission();
 
-  isRunning = true;
-  syncButtonStates();
-  resetMuscleToNormal();
-  setMuscleSwaying(true);
+    isRunning = true;
+    syncButtonStates();
+    resetMuscleToNormal();
+    setMuscleSwaying(true);
 
-  startCycle(5);
-});
+    startCycle(5);
+  });
+}
 
 // 止めるボタン
 stopBtn.addEventListener('click', () => {
@@ -414,6 +455,17 @@ stopBtn.addEventListener('click', () => {
 ackBtn.addEventListener('click', () => {
   handleDrinkConfirmed();
 });
+
+// 飲んだ回数リセットボタン
+if (resetCountBtn) {
+  resetCountBtn.addEventListener('click', () => {
+    drinkCount = 0;
+    updateDisplay();
+    saveDrinkCount();
+    saveTimerState();
+    messageEl.textContent = '飲んだ回数を 0 回にリセットしました。';
+  });
+}
 
 // ラジオボタン変更時に、停止中なら表示の残り時間も合わせる
 document.querySelectorAll('input[name="interval"]').forEach((radio) => {

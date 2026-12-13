@@ -188,12 +188,6 @@ h1 {
   background: #2f855a;
 }
 
-/* テスト用ボタン */
-.sub-controls {
-  display: flex;
-  justify-content: center;
-  margin-top: 6px;
-}
 
 button {
   padding: 10px 18px;
@@ -213,10 +207,4 @@ button:disabled {
 
 #stopBtn {
   background: #718096;
-}
-
-#test5sBtn {
-  padding: 7px 14px;
-  font-size: 12px;
-  background: #b7791f;
 }

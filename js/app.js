@@ -65,11 +65,8 @@ function updateDisplay() {
 
 // サイクル秒数に応じた稼働中メッセージを返す
 function getRunningMessage(seconds) {
-  if (seconds === 5) {
-    return '5秒テスト稼働中…';
-  }
-  const mins = Math.max(1, Math.round(seconds / 60));
-  return `${mins}分タイマー稼働中（止めるまで繰り返します）。`;
+  const label = seconds === 15 * 60 ? '15分' : '10分';
+  return `${label}タイマー稼働中（止めるまで繰り返します）。`;
 }
 
 // ボタンの有効／無効状態を現在の稼働状態に合わせる
